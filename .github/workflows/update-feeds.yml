@@ -1,0 +1,38 @@
+# Generate RSS feed and commit so it can be served via GitHub Pages.
+# Feed: https://OWNER.github.io/REPO/feeds/turni.xml
+name: Update RSS feeds
+
+permissions:
+  contents: write
+
+on:
+  schedule:
+    # Saturday 06:00 Europe/Rome in winter (CET = UTC+1)
+    - cron: '0 5 * * 6'
+  workflow_dispatch:
+
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2.9.1
+
+      - name: Generate feeds
+        run: |
+          mkdir -p docs/feeds
+          cargo run --release
+
+      - name: Commit and push if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add docs/feeds/turni.xml
+          git diff --staged --quiet || (git commit -m "chore: update RSS feed [skip ci]" && git push)
