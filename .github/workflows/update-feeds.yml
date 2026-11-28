@@ -14,7 +14,7 @@ on:
 jobs:
   update:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, farmacie-turno]
     steps:
       - name: Checkout
         uses: actions/checkout@v6
