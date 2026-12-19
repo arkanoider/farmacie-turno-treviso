@@ -1,0 +1,25 @@
+# Cloudflare Worker for the "farmacie di turno" Telegram bot.
+# Deployed by .github/workflows/deploy-bot.yml.
+name = "farmacie-bot"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+DATA_URL = "https://raw.githubusercontent.com/arkanoider/farmacie-turno-treviso/main/docs/data/turni.json"
+
+# Subscriptions (chat → comuni). No id needed: wrangler creates the
+# namespace on the first deploy and reuses it afterwards.
+[[kv_namespaces]]
+binding = "SUBS"
+
+# Weekly push: every 10 minutes on Saturday between 07:00 and 11:50 UTC
+# (08:00–12:50 in Italy in winter, 09:00–13:50 in summer). The worker sends
+# only once this weekend's data is there, and each subscriber only once.
+[triggers]
+crons = ["*/10 7-11 * * 6"]
+
+# TELEGRAM_TOKEN and WEBHOOK_SECRET are secrets: set them in the Cloudflare
+# dashboard (Settings → Variables and Secrets), never here.
+
+[observability]
+enabled = true

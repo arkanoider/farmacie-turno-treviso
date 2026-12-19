@@ -1,8 +1,9 @@
 use chrono::NaiveDate;
 use rss::{Category, ChannelBuilder, ItemBuilder};
+use serde::Serialize;
 
 /// Pharmacy on duty for a given day.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
 pub struct FarmaciaTurno {
     pub name: String,
     pub comune: String,
@@ -109,4 +110,102 @@ pub fn generate_rss(
     let mut buf = Vec::new();
     channel.write_to(&mut buf)?;
     Ok(String::from_utf8(buf)?)
+}
+
+/// Locality as written on the site, cleaned up: "LANZAGO DI SILEA      TV"
+/// becomes "LANZAGO DI SILEA".
+pub fn clean_locality(raw: &str) -> String {
+    let words: Vec<&str> = raw.split_whitespace().collect();
+    let words = match words.split_last() {
+        Some((last, rest)) if *last == "TV" && !rest.is_empty() => rest,
+        _ => &words[..],
+    };
+    words.join(" ")
+}
+
+/// Structured export for the Telegram bot (`docs/data/turni.json`).
+#[derive(Debug, Serialize)]
+pub struct TurniData<'a> {
+    /// When the file was written (RFC 3339).
+    pub generated_at: String,
+    /// Weekend covered, "YYYY-MM-DD".
+    pub saturday: NaiveDate,
+    pub sunday: NaiveDate,
+    pub farmacie: Vec<TurnoExport<'a>>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TurnoExport<'a> {
+    #[serde(flatten)]
+    pub farmacia: &'a FarmaciaTurno,
+    /// `comune` without the padding and the trailing "TV".
+    pub locality: String,
+}
+
+/// Write the JSON export for the bot.
+pub fn write_json(
+    path: &str,
+    saturday: NaiveDate,
+    sunday: NaiveDate,
+    items: &[FarmaciaTurno],
+) -> Result<(), Box<dyn std::error::Error>> {
+    if let Some(dir) = std::path::Path::new(path).parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let data = TurniData {
+        generated_at: chrono::Local::now().to_rfc3339(),
+        saturday,
+        sunday,
+        farmacie: items
+            .iter()
+            .map(|f| TurnoExport {
+                farmacia: f,
+                locality: clean_locality(&f.comune),
+            })
+            .collect(),
+    };
+    std::fs::write(path, serde_json::to_string_pretty(&data)?)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn locality() {
+        assert_eq!(clean_locality("LANZAGO DI SILEA                     TV"), "LANZAGO DI SILEA");
+        assert_eq!(clean_locality("TREVISO TV"), "TREVISO");
+        assert_eq!(clean_locality("TV"), "TV");
+        assert_eq!(clean_locality("  ODERZO "), "ODERZO");
+    }
+
+    #[test]
+    fn json_shape() {
+        let f = FarmaciaTurno {
+            name: "FARMACIA DEL SILE SNC".into(),
+            comune: "LANZAGO DI SILEA                     TV".into(),
+            address: "VIA POSTUMIA, 25".into(),
+            phone: Some("0422/361232".into()),
+            turno_note: Some("LA FARMACIA E' DI TURNO DALLE ORE 08.45 PER 24 ORE".into()),
+            maps_url: None,
+            lat: Some(45.66),
+            lng: Some(12.28),
+            date: NaiveDate::from_ymd_opt(2026, 12, 19).unwrap(),
+            weekday_label: "Sabato".into(),
+            url: "https://example.org".into(),
+        };
+        let path = std::env::temp_dir().join("turni-test.json");
+        let path = path.to_str().unwrap();
+        let sat = NaiveDate::from_ymd_opt(2026, 12, 19).unwrap();
+        write_json(path, sat, sat.succ_opt().unwrap(), &[f]).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        assert_eq!(v["saturday"], "2026-12-19");
+        assert_eq!(v["sunday"], "2026-12-20");
+        let item = &v["farmacie"][0];
+        assert_eq!(item["date"], "2026-12-19");
+        assert_eq!(item["locality"], "LANZAGO DI SILEA");
+        assert_eq!(item["lat"], 45.66);
+        assert_eq!(item["name"], "FARMACIA DEL SILE SNC");
+    }
 }
