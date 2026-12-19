@@ -8,13 +8,13 @@ più vicine** (con la distanza in km), così funziona anche nei comuni senza far
 ## Come funziona
 
 ```
-scraper Rust (runner di casa, sabato 05:00 UTC)
+scraper Rust (runner di casa, sabato mattina)
    └─► docs/data/turni.json  (pushato su main)
             │
 Cloudflare Worker  ◄── webhook Telegram (comandi e pulsanti)
    ├─ legge turni.json da raw.githubusercontent.com
    ├─ salva le iscrizioni in Workers KV (binding SUBS)
-   └─ cron ogni 10 min, sabato 07–11 UTC: manda il messaggio del weekend
+   └─ cron ogni 10 min, sabato 07–21 UTC: manda il messaggio del weekend
 ```
 
 - Il cron invia solo quando `turni.json` contiene il weekend corrente: se lo scraper
