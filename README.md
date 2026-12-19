@@ -30,7 +30,11 @@ TURNO_DATE=14-11-2026 cargo run --release
 cargo run --release -- --turno-date 14-11-2026
 ```
 
-Feed output: `docs/feeds/turni.xml`
+Feed output: `docs/feeds/turni.xml` (plus `docs/data/turni.json` for the Telegram bot)
+
+## Telegram bot
+
+A Telegram bot (Cloudflare Worker, in `telegram-bot/`) lets users pick one or more comuni and sends them the pharmacies on duty every Saturday morning, with the 3 nearest ones for each comune. The scraper also writes `docs/data/turni.json` for it. Setup (in Italian): [docs/TELEGRAM_BOT.md](docs/TELEGRAM_BOT.md).
 
 ## Tech stack
 

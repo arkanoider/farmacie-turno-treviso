@@ -2,7 +2,7 @@ mod treviso;
 
 use chrono::{Datelike, Duration, Local, NaiveDate, Weekday};
 use clap::Parser;
-use farmacie_turno_treviso::generate_rss;
+use farmacie_turno_treviso::{generate_rss, write_json};
 use std::fs;
 
 #[derive(Parser)]
@@ -81,5 +81,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let out = "docs/feeds/turni.xml";
     fs::write(out, xml)?;
     println!("Wrote {out} ({} items)", all.len());
+
+    // Structured data for the Telegram bot.
+    let json_out = "docs/data/turni.json";
+    write_json(json_out, saturday, sunday, &all)?;
+    println!("Wrote {json_out}");
     Ok(())
 }
