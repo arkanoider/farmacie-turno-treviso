@@ -104,7 +104,11 @@ async function setSubs(env: Env, chatId: number, ids: string[]): Promise<void> {
 
 async function loadData(env: Env, cacheTtl: number): Promise<TurniData | null> {
   try {
-    const res = await fetch(env.DATA_URL, { cf: { cacheTtl, cacheEverything: true } });
+    // Cache only good answers: a cached 404 (file not there yet) would hide
+    // fresh data for the whole TTL.
+    const res = await fetch(env.DATA_URL, {
+      cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": cacheTtl, "300-599": 0 } },
+    });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return (await res.json()) as TurniData;
   } catch (e) {
@@ -127,7 +131,7 @@ async function sendTurni(env: Env, chatId: number, ids: string[]): Promise<void>
     await send(env, chatId, lettersScreen(ids));
     return;
   }
-  const data = await currentWeekend(env, 1800);
+  const data = await currentWeekend(env, 300);
   if (!data) {
     await telegram(env, "sendMessage", { chat_id: chatId, text: NO_DATA });
     return;
