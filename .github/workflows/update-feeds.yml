@@ -7,8 +7,11 @@ permissions:
 
 on:
   schedule:
-    # Saturday 06:00 Europe/Rome in winter (CET = UTC+1)
-    - cron: '0 5 * * 6'
+    # Saturday early morning. GitHub often starts scheduled runs hours late,
+    # mostly those on the hour, so use an odd minute and a second try later.
+    # A run with nothing new commits nothing.
+    - cron: '17 4 * * 6'
+    - cron: '47 6 * * 6'
   workflow_dispatch:
 
 jobs:
