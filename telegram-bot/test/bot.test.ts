@@ -14,7 +14,16 @@ import {
   weekendLabel,
   weekendMessages,
 } from "../src/turni.ts";
-import { doneScreen, letterScreen, lettersScreen, searchComuni, searchScreen, toggle } from "../src/screens.ts";
+import {
+  doneScreen,
+  letterScreen,
+  lettersScreen,
+  placeScreen,
+  provincesScreen,
+  searchComuni,
+  searchScreen,
+  toggle,
+} from "../src/screens.ts";
 
 // Real data: weekend of 12-13 December 2026, from the RSS feed.
 const data: TurniData = JSON.parse(
@@ -24,13 +33,22 @@ const comune = (name: string) => COMUNI.find((c) => c.name === name)!;
 const labels = (rows: { text: string }[][]) => rows.map((r) => r.map((b) => b.text));
 
 test("comuni list", () => {
-  assert.equal(COMUNI.length, 94);
-  assert.equal(new Set(COMUNI.map((c) => c.id)).size, 94);
+  assert.equal(COMUNI.length, 94 + 61);
+  assert.equal(COMUNI.filter((c) => c.province === "TV").length, 94);
+  assert.equal(COMUNI.filter((c) => c.province === "BL").length, 61);
+  assert.equal(new Set(COMUNI.map((c) => c.id)).size, COMUNI.length);
+  assert.equal(new Set(COMUNI.map((c) => c.name)).size, COMUNI.length);
   assert.ok(COMUNI_BY_ID.get("26086")?.name === "Treviso");
+  assert.ok(COMUNI_BY_ID.get("25006")?.name === "Belluno");
   assert.ok(comune("Pieve del Grappa"));
-  assert.ok(!COMUNI.some((c) => c.name === "Crespano del Grappa"));
-  for (const c of COMUNI) {
+  assert.ok(comune("Borgo Valbelluna"));
+  assert.ok(comune("Arsiè") && comune("Cortina d'Ampezzo"));
+  assert.ok(!COMUNI.some((c) => ["Crespano del Grappa", "Mel", "Lentiai", "Trichiana"].includes(c.name)));
+  for (const c of COMUNI.filter((c) => c.province === "TV")) {
     assert.ok(c.lat > 45.4 && c.lat < 46.1 && c.lng > 11.7 && c.lng < 12.8, c.name);
+  }
+  for (const c of COMUNI.filter((c) => c.province === "BL")) {
+    assert.ok(c.lat > 45.8 && c.lat < 46.7 && c.lng > 11.6 && c.lng < 12.8, c.name);
   }
 });
 
@@ -54,6 +72,9 @@ test("text helpers", () => {
   assert.equal(titleCase("LANZAGO DI SILEA"), "Lanzago di Silea");
   assert.equal(titleCase("LARGO I MAGGIO, 3/3"), "Largo I Maggio, 3/3");
   assert.equal(titleCase("VIA DELL'ARTIGIANATO"), "Via Dell'Artigianato");
+  assert.equal(titleCase("CASTION (BELLUNO)"), "Castion (Belluno)");
+  assert.equal(titleCase("CORTINA D'AMPEZZO"), "Cortina d'Ampezzo");
+  assert.equal(titleCase("Via D.A. Fabris, 1"), "Via D.A. Fabris, 1"); // already mixed case
   // Treviso → Conegliano is about 25 km.
   const tv = comune("Treviso"), co = comune("Conegliano");
   const km = distanceKm(tv.lat, tv.lng, co.lat, co.lng);
@@ -119,30 +140,49 @@ test("different hours on the two days", () => {
   assert.match(text, /🕒 sab: dalle 8:45 per 24 ore \(giorno e notte\)\n🕒 dom: dalle 8:45 alle 12:30/);
 });
 
-test("screens: letters, toggle, search", () => {
+test("screens: provinces, letters, toggle, search", () => {
   let ids: string[] = [];
-  const letters = lettersScreen(ids);
-  assert.match(letters.text, /Non hai ancora scelto/);
-  assert.ok(labels(letters.keyboard).flat().includes("T"));
-  assert.equal(letters.keyboard.at(-1)![0].callback_data, "done");
+  const provinces = provincesScreen(ids);
+  assert.match(provinces.text, /Non hai ancora scelto/);
+  assert.deepEqual(
+    provinces.keyboard.flat().map((b) => b.callback_data),
+    ["l:TV", "l:BL", "done"],
+  );
 
-  const t = letterScreen("T", ids);
+  const letters = lettersScreen("TV", ids);
+  assert.ok(labels(letters.keyboard).flat().includes("T"));
+  assert.ok(letters.keyboard.flat().some((b) => b.callback_data === "l:TV:T"));
+  assert.deepEqual(letters.keyboard.at(-1)!.map((b) => b.callback_data), ["l", "done"]);
+
+  const t = letterScreen("TV", "T", ids);
   const treviso = t.keyboard.flat().find((b) => b.text === "Treviso")!;
-  assert.equal(treviso.callback_data, "t:26086:T");
+  assert.equal(treviso.callback_data, "t:26086:TV:T");
+  assert.ok(!t.keyboard.flat().some((b) => b.text === "Taibon Agordino")); // Belluno
+  const f = letterScreen("BL", "F", ids);
+  assert.ok(f.keyboard.flat().some((b) => b.text === "Feltre" && b.callback_data === "t:25021:BL:F"));
 
   ids = toggle(ids, "26086");
   ids = toggle(ids, "26081"); // Silea
-  assert.deepEqual(ids, ["26086", "26081"]);
-  assert.ok(letterScreen("T", ids).keyboard.flat().some((b) => b.text === "✅ Treviso"));
-  assert.match(lettersScreen(ids).text, /I tuoi comuni: <b>Silea, Treviso<\/b>/);
-  assert.deepEqual(toggle(ids, "26086"), ["26081"]);
+  ids = toggle(ids, "25021"); // Feltre
+  assert.deepEqual(ids, ["26086", "26081", "25021"]);
+  assert.ok(letterScreen("TV", "T", ids).keyboard.flat().some((b) => b.text === "✅ Treviso"));
+  assert.match(provincesScreen(ids).text, /I tuoi comuni: <b>Feltre, Silea, Treviso<\/b>/);
+  assert.deepEqual(toggle(ids, "26086"), ["26081", "25021"]);
   assert.deepEqual(toggle(ids, "99999"), ids); // unknown id ignored
 
-  // Search ignores case and accents; callback data stays short.
+  // Places from callback data, including buttons sent before Belluno was added.
+  assert.equal(placeScreen("", ids).text, provincesScreen(ids).text);
+  assert.equal(placeScreen("BL", ids).text, lettersScreen("BL", ids).text);
+  assert.deepEqual(placeScreen("BL:F", ids).keyboard, letterScreen("BL", "F", ids).keyboard);
+  assert.deepEqual(placeScreen("S", ids).keyboard, letterScreen("TV", "S", ids).keyboard);
+
+  // Search covers both provinces, ignores case and accents; callback data stays short.
   assert.deepEqual(searchComuni("codogne").map((c) => c.name), ["Codognè"]);
-  assert.equal(searchComuni("piave").length, 7);
+  assert.deepEqual(searchComuni("arsie").map((c) => c.name), ["Arsiè"]);
+  assert.equal(searchComuni("piave").length, 8); // 7 in Treviso + Alano di Piave
   assert.deepEqual(searchComuni("x"), []);
-  assert.match(searchScreen("zzz", ids).text, /Nessun comune/);
+  assert.match(searchScreen("zzz", ids).text, /Nessun comune delle province di Treviso e Belluno/);
+  assert.ok(searchScreen("feltre", ids).keyboard.flat().some((b) => b.text === "✅ Feltre (BL)"));
   for (const b of searchScreen("san", ids).keyboard.flat()) {
     assert.ok(new TextEncoder().encode(b.callback_data).length <= 64);
   }
@@ -151,10 +191,57 @@ test("screens: letters, toggle, search", () => {
 });
 
 test("every letter screen fits Telegram limits", () => {
-  for (const row of lettersScreen([]).keyboard.slice(0, -1)) {
-    for (const b of row) {
-      const s = letterScreen(b.callback_data.slice(2), []);
-      assert.ok(s.keyboard.flat().length <= 100);
+  for (const province of ["TV", "BL"] as const) {
+    for (const row of lettersScreen(province, []).keyboard.slice(0, -1)) {
+      for (const b of row) {
+        const s = placeScreen(b.callback_data.slice(2), []);
+        assert.ok(s.keyboard.flat().length <= 100);
+        for (const x of s.keyboard.flat()) assert.ok(new TextEncoder().encode(x.callback_data).length <= 64);
+      }
     }
   }
+});
+
+test("Belluno: approximate positions, weekly duty, own source", () => {
+  // Shape written by the Rust scraper for turni.farmaciedelpiave.it.
+  const bl = (name: string, address: string, locality: string, place: string) => {
+    const c = comune(place);
+    return [data.saturday, data.sunday].map((date) => ({
+      name, address, locality, date, province: "BL", approx_position: true,
+      lat: c.lat, lng: c.lng, phone: null,
+      turno_note: "turno settimanale, da venerdì alle 19:00",
+      maps_url: "https://www.google.com/maps/dir/?api=1&destination=x",
+    }));
+  };
+  const d: TurniData = structuredClone(data);
+  d.farmacie.push(
+    ...bl("RICCI", "Via Trevigiana, 4", "FELTRE", "Feltre"),
+    ...bl("ALLE VETTE", "Via Monte Solferino, 4", "VILLABRUNA (FELTRE)", "Feltre"),
+    ...bl("LIOTTA", "Via Vittorio Veneto, 36", "PEDAVENA", "Pedavena"),
+    ...bl("INTERNAZIONALE", "Corso Italia, 151", "CORTINA D'AMPEZZO", "Cortina d'Ampezzo"),
+  );
+  const [text] = weekendMessages(d, [comune("Feltre")]);
+  assert.match(text, /<b>RICCI<\/b> · nel comune\nVia Trevigiana, 4 – Feltre\n/);
+  assert.match(text, /Via Monte Solferino, 4 – Villabruna \(Feltre\)/);
+  assert.match(text, /<b>LIOTTA<\/b> · circa \d+ km/);
+  assert.match(text, /🕒 sab e dom: turno settimanale, da venerdì alle 19:00\n/);
+  assert.doesNotMatch(text, /INTERNAZIONALE/); // Cortina is far away
+  assert.doesNotMatch(text, /☎️/); // no phone on that site
+  assert.match(text, /calendario dei turni di Belluno/);
+  assert.doesNotMatch(text, /Ordine dei Farmacisti di Treviso/);
+
+  assert.equal(titleCase("SAN GREGORIO NELLE ALPI"), "San Gregorio nelle Alpi");
+
+  // Both provinces chosen: both sources.
+  const [both] = weekendMessages(d, [comune("Feltre"), comune("Silea")]);
+  assert.match(both, /Ordine dei Farmacisti di Treviso<\/a> e sul <a [^>]+>calendario dei turni di Belluno/);
+
+  // Sources follow the pharmacies shown, not the province of the comune.
+  const [quero] = weekendMessages(d, [comune("Quero Vas")]);
+  assert.match(quero, /RICCI/);
+  assert.match(quero, /calendario dei turni di Belluno/);
+  assert.doesNotMatch(quero, /Ordine dei Farmacisti di Treviso/);
+  const [silea] = weekendMessages(d, [comune("Silea")]);
+  assert.match(silea, /Ordine dei Farmacisti di Treviso/);
+  assert.doesNotMatch(silea, /calendario dei turni di Belluno/);
 });

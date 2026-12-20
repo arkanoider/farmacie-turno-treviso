@@ -122,6 +122,8 @@ fn parse_box(
         maps_url,
         lat,
         lng,
+        province: "TV",
+        approx_position: false,
         date,
         weekday_label: weekday_label.to_string(),
         url,

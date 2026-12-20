@@ -1,3 +1,5 @@
+mod belluno;
+mod belluno_places;
 mod treviso;
 
 use chrono::{Datelike, Duration, Local, NaiveDate, Weekday};
@@ -71,6 +73,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     all.append(&mut sabato);
     all.append(&mut domenica);
 
+    // Province of Belluno (other site): only in the JSON for the Telegram bot.
+    // If it fails, Treviso is still published.
+    let mut belluno = Vec::new();
+    for (date, label) in [(saturday, "Sabato"), (sunday, "Domenica")] {
+        match belluno::fetch_turni(&client, date, label).await {
+            Ok(mut items) => {
+                println!("  Belluno {label}: {} farmacie", items.len());
+                belluno.append(&mut items);
+            }
+            Err(e) => eprintln!("  Belluno {label}: {e}"),
+        }
+    }
+
     let xml = generate_rss(
         &all,
         "Farmacie di turno — Provincia di Treviso",
@@ -84,6 +99,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Structured data for the Telegram bot.
     let json_out = "docs/data/turni.json";
+    all.append(&mut belluno);
     write_json(json_out, saturday, sunday, &all)?;
     println!("Wrote {json_out}");
     Ok(())

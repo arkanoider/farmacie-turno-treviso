@@ -34,7 +34,7 @@ Feed output: `docs/feeds/turni.xml` (plus `docs/data/turni.json` for the Telegra
 
 ## Telegram bot
 
-A Telegram bot (Cloudflare Worker, in `telegram-bot/`) lets users pick one or more comuni and sends them the pharmacies on duty every Saturday morning, with the 3 nearest ones for each comune. The scraper also writes `docs/data/turni.json` for it. Setup (in Italian): [docs/TELEGRAM_BOT.md](docs/TELEGRAM_BOT.md).
+A Telegram bot (Cloudflare Worker, in `telegram-bot/`) lets users pick a province (Treviso or Belluno) and one or more comuni, and sends them the pharmacies on duty every Saturday morning, with the 3 nearest ones for each comune. Belluno data comes from [turni.farmaciedelpiave.it](https://turni.farmaciedelpiave.it/) and is only in the JSON, not in the RSS feed. The scraper also writes `docs/data/turni.json` for it. Setup (in Italian): [docs/TELEGRAM_BOT.md](docs/TELEGRAM_BOT.md).
 
 ## Tech stack
 
