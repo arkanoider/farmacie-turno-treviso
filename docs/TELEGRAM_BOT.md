@@ -1,9 +1,19 @@
 # Bot Telegram – Farmacie di turno
 
 Il bot (cartella `telegram-bot/`) gira su **Cloudflare Workers** (piano gratuito).
-L'utente sceglie uno o più comuni della provincia di Treviso e ogni **sabato mattina**
-riceve le farmacie di turno del weekend. Per ogni comune mostra le **3 farmacie di turno
-più vicine** (con la distanza in km), così funziona anche nei comuni senza farmacia di turno.
+L'utente sceglie la provincia (**Treviso** o **Belluno**), poi uno o più comuni, e ogni
+**sabato mattina** riceve le farmacie di turno del weekend. Per ogni comune mostra le
+**3 farmacie di turno più vicine** (con la distanza in km), così funziona anche nei comuni
+senza farmacia di turno. Vicino al confine possono comparire farmacie dell'altra provincia.
+
+## Fonti
+
+| Provincia | Sito | Note |
+|-----------|------|------|
+| Treviso | [Ordine dei Farmacisti di Treviso](https://ordinefarmacistitreviso.it/per-il-cittadino/elenco-farmacie-e-turni) | posizione e telefono di ogni farmacia |
+| Belluno | [Farmacia del Piave – turni](https://turni.farmaciedelpiave.it/) | niente telefono né coordinate: la distanza è calcolata dal comune della farmacia ("circa N km", "nel comune"); i turni durano una settimana, da venerdì sera |
+
+Le farmacie di Belluno finiscono solo in `turni.json` (per il bot), non nel feed RSS.
 
 ## Come funziona
 
@@ -28,7 +38,7 @@ Cloudflare Worker  ◄── webhook Telegram (comandi e pulsanti)
 | Comando   | Cosa fa |
 |-----------|---------|
 | `/start`  | benvenuto e scelta dei comuni |
-| `/comuni` | scegli o cambia i comuni (per iniziale, oppure scrivi parte del nome) |
+| `/comuni` | scegli la provincia e i comuni (per iniziale, oppure scrivi parte del nome) |
 | `/turni`  | farmacie di turno di questo weekend, subito |
 | `/stop`   | cancella l'iscrizione |
 

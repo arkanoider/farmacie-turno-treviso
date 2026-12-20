@@ -13,6 +13,10 @@ pub struct FarmaciaTurno {
     pub maps_url: Option<String>,
     pub lat: Option<f64>,
     pub lng: Option<f64>,
+    /// Province code: "TV" or "BL".
+    pub province: &'static str,
+    /// True when `lat`/`lng` are those of the comune, not of the pharmacy.
+    pub approx_position: bool,
     pub date: NaiveDate,
     /// "Sabato" or "Domenica"
     pub weekday_label: String,
@@ -191,6 +195,8 @@ mod tests {
             maps_url: None,
             lat: Some(45.66),
             lng: Some(12.28),
+            province: "TV",
+            approx_position: false,
             date: NaiveDate::from_ymd_opt(2026, 12, 19).unwrap(),
             weekday_label: "Sabato".into(),
             url: "https://example.org".into(),
@@ -207,5 +213,7 @@ mod tests {
         assert_eq!(item["locality"], "LANZAGO DI SILEA");
         assert_eq!(item["lat"], 45.66);
         assert_eq!(item["name"], "FARMACIA DEL SILE SNC");
+        assert_eq!(item["province"], "TV");
+        assert_eq!(item["approx_position"], false);
     }
 }

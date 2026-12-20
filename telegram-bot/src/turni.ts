@@ -1,7 +1,7 @@
 // Weekend duty pharmacies: data format, "nearest to a comune", message text.
 // Pure functions, no network: see test/bot.test.ts.
 
-import { type Comune } from "./comuni.ts";
+import { PROVINCES, type Comune } from "./comuni.ts";
 
 // ---- Data format (docs/data/turni.json, written by the Rust scraper) ----
 
@@ -15,6 +15,10 @@ export interface Farmacia {
   maps_url?: string | null;
   lat?: number | null;
   lng?: number | null;
+  /** "TV" or "BL" (missing in files written before Belluno was added). */
+  province?: string;
+  /** True when lat/lng are those of the comune, not of the pharmacy (Belluno). */
+  approx_position?: boolean;
   /** "YYYY-MM-DD" */
   date: string;
 }
@@ -31,7 +35,10 @@ export const NEAREST = 3;
 /** Telegram messages are limited to 4096 characters. */
 const MAX_MESSAGE_LEN = 3900;
 
-const SOURCE_URL = "https://ordinefarmacistitreviso.it/per-il-cittadino/elenco-farmacie-e-turni";
+const SOURCES: Record<string, string> = {
+  TV: `<a href="https://ordinefarmacistitreviso.it/per-il-cittadino/elenco-farmacie-e-turni">sito dell'Ordine dei Farmacisti di Treviso</a>`,
+  BL: `<a href="https://turni.farmaciedelpiave.it/">calendario dei turni di Belluno</a>`,
+};
 
 // ---- Dates ----
 
@@ -88,18 +95,26 @@ export function normalize(s: string): string {
   return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 }
 
-const SMALL_WORDS = new Set(["di", "del", "della", "dei", "degli", "delle", "da", "al", "alla", "sul", "e", "in"]);
+const SMALL_WORDS = new Set([
+  "di", "del", "della", "dei", "degli", "delle", "da", "al", "alla", "sul", "e", "in", "nel", "nella", "nelle", "nei",
+]);
 
-/** "VIA POSTUMIA, 25" → "Via Postumia, 25"; "LANZAGO DI SILEA" → "Lanzago di Silea". */
+/**
+ * "VIA POSTUMIA, 25" → "Via Postumia, 25"; "CASTION (BELLUNO)" → "Castion (Belluno)".
+ * Text already in mixed case ("Via G. Marconi, 53") is kept as it is.
+ */
 export function titleCase(s: string): string {
+  if (/\p{Ll}/u.test(s)) return s;
   return s
     .toLowerCase()
     .split(/(\s+)/)
     .map((w, i) => {
       if (i > 0 && SMALL_WORDS.has(w)) return w;
+      // "CORTINA D'AMPEZZO" → "Cortina d'Ampezzo"
+      if (i > 0 && /^d['’]\p{L}/u.test(w)) return w.slice(0, 2) + w.charAt(2).toUpperCase() + w.slice(3);
       // Roman numerals ("LARGO I MAGGIO", "VIA XX SETTEMBRE") stay upper-case.
       if (/^[ivxlc]+$/.test(w) && w.length <= 4 && i > 0) return w.toUpperCase();
-      return w.replace(/^(\p{L})/u, (c) => c.toUpperCase()).replace(/(['’])(\p{L})/gu, (_, a, c) => a + c.toUpperCase());
+      return w.replace(/^(\(?)(\p{L})/u, (_, p, c) => p + c.toUpperCase()).replace(/(['’])(\p{L})/gu, (_, a, c) => a + c.toUpperCase());
     })
     .join("");
 }
@@ -170,7 +185,9 @@ export function nearestForComune(data: TurniData, comune: Comune): Nearby[] {
   return [...merged.values()].sort((a, b) => a.km - b.km);
 }
 
-function formatKm(km: number): string {
+function formatKm(km: number, approx: boolean): string {
+  // Approximate positions are those of the comune: say so, and round.
+  if (approx) return km < 1 ? "nel comune" : `circa ${Math.round(km)} km`;
   if (km < 0.95) return "meno di 1 km";
   return `${km.toFixed(1).replace(".", ",")} km`;
 }
@@ -192,7 +209,7 @@ function comuneSection(data: TurniData, comune: Comune): string {
   if (nearby.length === 0) return text + "Nessuna farmacia di turno trovata.\n";
   for (const n of nearby) {
     const f = n.farmacia;
-    text += `\n<b>${esc(f.name)}</b> · ${formatKm(n.km)}\n`;
+    text += `\n<b>${esc(f.name)}</b> · ${formatKm(n.km, f.approx_position === true)}\n`;
     const where = [f.address, f.locality].filter(Boolean).map(titleCase).join(" – ");
     if (where) text += `${esc(where)}\n`;
     text += hoursLines(n).join("\n") + "\n";
@@ -210,9 +227,13 @@ function comuneSection(data: TurniData, comune: Comune): string {
  */
 export function weekendMessages(data: TurniData, comuni: Comune[]): string[] {
   const header = `💊 <b>Farmacie di turno</b>\n📅 ${weekendLabel(data.saturday, data.sunday)}\n`;
+  // Sources of the pharmacies shown (a comune near the border can get both).
+  const shown = new Set(comuni.flatMap((c) => nearestForComune(data, c).map((n) => n.farmacia.province ?? "TV")));
+  if (shown.size === 0) comuni.forEach((c) => shown.add(c.province));
+  const sources = PROVINCES.filter((p) => shown.has(p.code)).map((p) => SOURCES[p.code]);
   const footer =
     `\n<i>Le ${NEAREST} farmacie di turno più vicine a ogni comune, ogni giorno. ` +
-    `Verifica gli orari sul <a href="${SOURCE_URL}">sito dell'Ordine dei Farmacisti</a>.</i>\n` +
+    `Verifica gli orari sul ${sources.join(" e sul ")}.</i>\n` +
     `Cambia comuni con /comuni`;
 
   const messages: string[] = [];

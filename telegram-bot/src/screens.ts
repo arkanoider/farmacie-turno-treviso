@@ -1,14 +1,17 @@
 // Screens of the bot (text + buttons). Pure functions, no network.
 //
-// Buttons carry everything needed in their callback_data (max 64 bytes):
-//   "l"            → list of initials (and the comuni chosen so far)
-//   "l:<A>"        → comuni starting with that letter
-//   "t:<id>:<A>"   → add/remove comune <id>, then show letter <A> again
-//                    (empty letter: after a text search, show the summary)
-//   "done"         → confirmation
-//   "now"          → send this weekend's pharmacies now
+// Buttons carry everything needed in their callback_data (max 64 bytes).
+// A "place" in the lists is "" (choice of province), "<P>" (initials of
+// province P, "TV" or "BL") or "<P>:<A>" (comuni of P starting with A):
+//   "l" / "l:<place>"    → show that place (and the comuni chosen so far)
+//   "t:<id>:<place>"     → add/remove comune <id>, then show the place again
+//                          (empty place: after a text search, show the summary)
+//   "done"               → confirmation
+//   "now"                → send this weekend's pharmacies now
+// Buttons sent before the province of Belluno was added have a bare letter
+// as place ("l:S", "t:26081:S"): it means that letter in Treviso.
 
-import { COMUNI, COMUNI_BY_ID, type Comune } from "./comuni.ts";
+import { COMUNI, COMUNI_BY_ID, PROVINCES, type Comune, type Province } from "./comuni.ts";
 import { esc, normalize } from "./turni.ts";
 
 export interface Button {
@@ -48,7 +51,7 @@ function chosenLine(ids: string[]): string {
 }
 
 export const WELCOME =
-  "💊 <b>Farmacie di turno – Provincia di Treviso</b>\n\n" +
+  "💊 <b>Farmacie di turno – Province di Treviso e Belluno</b>\n\n" +
   "Scegli uno o più comuni: ogni <b>sabato mattina</b> ti mando le farmacie di turno " +
   "del weekend più vicine.\n\n" +
   "Comandi:\n" +
@@ -56,34 +59,62 @@ export const WELCOME =
   "/turni – farmacie di turno di questo weekend\n" +
   "/stop – non ricevere più messaggi";
 
-export function lettersScreen(ids: string[]): Screen {
-  const letters = [...new Set(COMUNI.map(initial))].sort();
+const provinceName = (p: Province) => PROVINCES.find((x) => x.code === p)!.name;
+const isProvince = (p: string): p is Province => PROVINCES.some((x) => x.code === p);
+
+/** First screen of /comuni: pick a province (or type a name). */
+export function provincesScreen(ids: string[]): Screen {
   return {
     text:
       `${chosenLine(ids)}\n\n` +
-      "Tocca l'iniziale del comune, oppure <b>scrivi il nome</b> (anche solo una parte).",
+      "Scegli la provincia, oppure <b>scrivi il nome</b> del comune (anche solo una parte).",
     keyboard: [
-      ...rows(letters.map((l) => button(l, `l:${l}`)), 6),
+      ...PROVINCES.map((p) => [button(`Provincia di ${p.name}`, `l:${p.code}`)]),
       [button("✅ Fatto", "done")],
     ],
   };
 }
 
-function toggleButtons(comuni: Comune[], ids: string[], letter: string): Button[] {
+export function lettersScreen(province: Province, ids: string[]): Screen {
+  const letters = [...new Set(COMUNI.filter((c) => c.province === province).map(initial))].sort();
+  return {
+    text:
+      `${chosenLine(ids)}\n\n` +
+      `Provincia di <b>${provinceName(province)}</b>: tocca l'iniziale del comune, ` +
+      "oppure <b>scrivi il nome</b> (anche solo una parte).",
+    keyboard: [
+      ...rows(letters.map((l) => button(l, `l:${province}:${l}`)), 6),
+      [button("« Province", "l"), button("✅ Fatto", "done")],
+    ],
+  };
+}
+
+function toggleButtons(comuni: Comune[], ids: string[], place: string, withProvince = false): Button[] {
   return comuni.map((c) =>
-    button(`${ids.includes(c.id) ? "✅ " : ""}${c.name}`, `t:${c.id}:${letter}`),
+    button(
+      `${ids.includes(c.id) ? "✅ " : ""}${c.name}${withProvince ? ` (${c.province})` : ""}`,
+      `t:${c.id}:${place}`,
+    ),
   );
 }
 
-export function letterScreen(letter: string, ids: string[]): Screen {
-  const comuni = COMUNI.filter((c) => initial(c) === letter);
+export function letterScreen(province: Province, letter: string, ids: string[]): Screen {
+  const comuni = COMUNI.filter((c) => c.province === province && initial(c) === letter);
   return {
     text: `${chosenLine(ids)}\n\nComuni con la <b>${esc(letter)}</b>: tocca per aggiungere o togliere.`,
     keyboard: [
-      ...rows(toggleButtons(comuni, ids, letter), 2),
-      [button("« Iniziali", "l"), button("✅ Fatto", "done")],
+      ...rows(toggleButtons(comuni, ids, `${province}:${letter}`), 2),
+      [button("« Iniziali", `l:${province}`), button("✅ Fatto", "done")],
     ],
   };
+}
+
+/** The screen for a place of the lists (see the top of this file). */
+export function placeScreen(place: string, ids: string[]): Screen {
+  const [a = "", b = ""] = place.split(":");
+  if (isProvince(a)) return b ? letterScreen(a, b, ids) : lettersScreen(a, ids);
+  if (/^[A-Z]$/.test(a)) return letterScreen("TV", a, ids); // old buttons
+  return provincesScreen(ids);
 }
 
 /** Comuni whose name contains the text the user typed. */
@@ -97,15 +128,15 @@ export function searchScreen(query: string, ids: string[]): Screen {
   const found = searchComuni(query);
   if (found.length === 0) {
     return {
-      text: `Nessun comune della provincia di Treviso contiene “${esc(query.trim())}”.`,
-      keyboard: [[button("Scegli per iniziale", "l")]],
+      text: `Nessun comune delle province di Treviso e Belluno contiene “${esc(query.trim())}”.`,
+      keyboard: [[button("Scegli dall'elenco", "l")]],
     };
   }
   return {
     text: `${chosenLine(ids)}\n\nTocca per aggiungere o togliere:`,
     keyboard: [
-      ...rows(toggleButtons(found, ids, ""), 2),
-      [button("« Iniziali", "l"), button("✅ Fatto", "done")],
+      ...rows(toggleButtons(found, ids, "", true), 2),
+      [button("« Province", "l"), button("✅ Fatto", "done")],
     ],
   };
 }

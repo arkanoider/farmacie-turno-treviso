@@ -20,8 +20,8 @@ import {
   WELCOME,
   chosenComuni,
   doneScreen,
-  letterScreen,
-  lettersScreen,
+  placeScreen,
+  provincesScreen,
   searchScreen,
   toggle,
   type Screen,
@@ -128,7 +128,7 @@ async function currentWeekend(env: Env, cacheTtl: number): Promise<TurniData | n
 async function sendTurni(env: Env, chatId: number, ids: string[]): Promise<void> {
   const comuni = chosenComuni(ids);
   if (comuni.length === 0) {
-    await send(env, chatId, lettersScreen(ids));
+    await send(env, chatId, provincesScreen(ids));
     return;
   }
   const data = await currentWeekend(env, 300);
@@ -150,13 +150,13 @@ async function handleMessage(env: Env, chatId: number, text: string): Promise<vo
   switch (command) {
     case "/start":
       await telegram(env, "sendMessage", { chat_id: chatId, ...htmlPayload(WELCOME) });
-      await send(env, chatId, lettersScreen(ids));
+      await send(env, chatId, provincesScreen(ids));
       return;
     case "/help":
       await telegram(env, "sendMessage", { chat_id: chatId, ...htmlPayload(WELCOME) });
       return;
     case "/comuni":
-      await send(env, chatId, lettersScreen(ids));
+      await send(env, chatId, provincesScreen(ids));
       return;
     case "/turni":
       await sendTurni(env, chatId, ids);
@@ -191,14 +191,14 @@ async function handleCallback(env: Env, q: NonNullable<Update["callback_query"]>
   } else if (data === "done") {
     screen = doneScreen(ids);
   } else if (data.startsWith("l:")) {
-    screen = letterScreen(data.slice(2), ids);
+    screen = placeScreen(data.slice(2), ids);
   } else if (data.startsWith("t:")) {
-    const [, id, letter = ""] = data.split(":");
+    const [, id, ...place] = data.split(":");
     ids = toggle(ids, id);
     await setSubs(env, chatId, ids);
-    screen = letter ? letterScreen(letter, ids) : lettersScreen(ids);
+    screen = placeScreen(place.join(":"), ids);
   } else {
-    screen = lettersScreen(ids);
+    screen = provincesScreen(ids);
   }
 
   const res = await telegram(env, "editMessageText", {
